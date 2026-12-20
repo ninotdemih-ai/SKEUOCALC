@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#c9cdd2" />
+  <title>SkeuoCalc — Calculator</title>
+  <style>
+    :root {
+      --paper: #eee9dc;
+      --surface: #e6e0d2;
+      --ink: #171717;
+      --muted: #625f57;
+      --orange: #ff7048;
+      --yellow: #f5d94e;
+      --blue: #a9c8ff;
+      --edge: #171717;
+      --lift: 7px 7px 0 #171717, 10px 10px 0 rgba(23,23,23,.12);
+      --inset: inset 4px 4px 8px rgba(112,105,91,.28), inset -4px -4px 8px rgba(255,255,255,.85);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      padding: 24px; color: var(--ink);
+      font-family: "Arial Black", "Trebuchet MS", system-ui, sans-serif;
+      background-color: var(--paper);
+      background-image: radial-gradient(rgba(23,23,23,.15) .8px, transparent .8px);
+      background-size: 14px 14px;
+    }
+    .calculator {
+      width: min(100%, 400px); padding: 24px; border-radius: 9px;
+      background: linear-gradient(145deg, #f4f0e6, #dcd5c6);
+      border: 3px solid var(--edge);
+      box-shadow: 12px 12px 0 var(--edge), 18px 18px 0 rgba(23,23,23,.12),
+                  inset 2px 2px 0 rgba(255,255,255,.95);
+    }
+    .topline { display:flex; align-items:center; justify-content:space-between; margin: 1px 3px 20px; }
+    .brand {
+      display:inline-block; padding:7px 10px; border:2px solid var(--edge);
+      background:var(--yellow); box-shadow:3px 3px 0 var(--edge);
+      font-size:12px; letter-spacing:2px; font-weight:1000; color:var(--ink);
+      transform:rotate(-1.5deg);
+    }
+    .status { display:flex; align-items:center; gap:7px; color:var(--ink); font-size:9px; letter-spacing:1.4px; font-weight:900; }
+    .led { width:9px; height:9px; border:2px solid var(--edge); border-radius:50%; background:#7acb77; box-shadow:1px 1px 0 var(--edge); }
+    .screen {
+      min-height: 130px; padding: 16px 17px 14px; margin-bottom: 23px;
+      border:3px solid var(--edge); border-radius:5px;
+      background:linear-gradient(135deg,#b8c7b7,#dce5cf);
+      box-shadow:var(--inset), 4px 4px 0 var(--edge);
+      display:flex; flex-direction:column; justify-content:space-between; text-align:right;
+      overflow:hidden;
+    }
+    .expression { min-height:20px; color:#52614d; font:700 13px/1.4 ui-monospace,monospace; overflow-wrap:anywhere; }
+    .display {
+      font-family:ui-monospace, "SFMono-Regular", Consolas, monospace;
+      font-variant-numeric:tabular-nums; font-size:clamp(30px, 9vw, 42px);
+      font-weight:900; letter-spacing:-2px; white-space:nowrap; overflow:hidden;
+      text-overflow:ellipsis; color:#243326; text-shadow:1px 1px rgba(255,255,255,.65);
+    }
+    .keys { display:grid; grid-template-columns:repeat(4,1fr); gap:13px; }
+    button {
+      appearance:none; border:2.5px solid var(--edge); min-width:0; height:63px;
+      border-radius:7px; background:linear-gradient(145deg,#f8f5ec,#d8d1c3);
+      color:var(--ink); font:900 20px/1 inherit; cursor:pointer; user-select:none;
+      -webkit-tap-highlight-color:transparent;
+      box-shadow:5px 5px 0 var(--edge), inset 2px 2px 0 rgba(255,255,255,.95),
+                 inset -3px -3px 6px rgba(116,108,92,.18);
+      transition:transform .09s ease, box-shadow .09s ease, filter .09s ease;
+    }
+    button:active, button.pressed {
+      transform:translate(4px,4px);
+      box-shadow:1px 1px 0 var(--edge), var(--inset);
+    }
+    button:focus-visible { outline:3px dashed var(--orange); outline-offset:4px; }
+    .utility { background:linear-gradient(145deg,#c7d8fa,#9db9ef); font-size:15px; }
+    .operator {
+      color:var(--ink); background:linear-gradient(145deg,#ff9a75,#f26b4b);
+      box-shadow:5px 5px 0 var(--edge), inset 2px 2px 0 rgba(255,255,255,.55);
+    }
+    .equals {
+      color:var(--ink); background:linear-gradient(145deg,#ffe66b,#f4cf35);
+      box-shadow:5px 5px 0 var(--edge), inset 2px 2px 0 rgba(255,255,255,.75);
+    }
+    .equals:active { box-shadow:1px 1px 0 var(--edge), var(--inset); }
+    .zero { grid-column:span 2; }
+    .footer {
+      margin:21px 0 0; text-align:center; font-size:9px; letter-spacing:2px;
+      color:#4e4a42; font-weight:900;
+    }
+    @media (max-width:380px) {
+      .calculator{padding:19px;border-radius:7px}
+      .keys{gap:10px} button{height:58px;border-radius:6px}
+    }
+
+    /* Smooth cinematic intro */
+    body.intro-active { overflow:hidden; }
+    .intro {
+      position:fixed; inset:0; z-index:50; display:grid; place-items:center;
+      overflow:hidden; background:#eee9dc; color:#171717;
+      transition:opacity .75s cubic-bezier(.22,.8,.25,1), visibility .75s;
+    }
+    .intro.done { opacity:0; visibility:hidden; pointer-events:none; }
+    .intro-grid {
+      position:absolute; inset:0; opacity:.48;
+      background-image:radial-gradient(rgba(23,23,23,.2) .8px,transparent .8px);
+      background-size:14px 14px;
+    }
+    .intro-stage {
+      width:min(90vw,430px); height:480px; position:relative;
+      display:flex; align-items:center; justify-content:center;
+      perspective:1100px;
+    }
+    .intro-calculator {
+      position:absolute; z-index:2; top:-260px; width:190px; height:285px;
+      padding:17px; border:3px solid #171717; border-radius:13px;
+      background:linear-gradient(145deg,#f8f5ec,#d8d1c3);
+      box-shadow:10px 10px 0 #171717, inset 2px 2px 0 #fff;
+      transform:translateY(-40px) rotateX(24deg) rotateZ(-9deg) scale(.78);
+      animation:calcDrop 1.55s cubic-bezier(.16,1,.3,1) .12s forwards;
+    }
+    .intro-calc-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; }
+    .intro-mini-brand { font-size:9px; font-weight:1000; letter-spacing:1.5px; padding:5px 6px; border:2px solid #171717; background:#f5d94e; }
+    .intro-mini-dot { width:9px; height:9px; border:2px solid #171717; border-radius:50%; background:#7acb77; }
+    .intro-calc-screen {
+      height:64px; display:flex; justify-content:flex-end; align-items:flex-end;
+      padding:8px 10px; margin-bottom:15px; border:3px solid #171717; border-radius:5px;
+      background:linear-gradient(135deg,#b8c7b7,#dce5cf);
+      box-shadow:inset 4px 4px 8px rgba(60,75,60,.25),inset -3px -3px 6px #fff;
+      font:900 30px ui-monospace,monospace; color:#243326;
+    }
+    .intro-calc-buttons { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+    .intro-calc-buttons i {
+      display:block; height:30px; border:2px solid #171717; border-radius:5px;
+      background:linear-gradient(145deg,#f8f5ec,#d8d1c3); box-shadow:3px 3px 0 #171717;
+    }
+    .intro-calc-buttons i.hot { background:linear-gradient(145deg,#ff9a75,#f26b4b); }
+    .intro-logo-wrap {
+      position:absolute; z-index:4; top:59%; opacity:0; text-align:center;
+      transform:translateY(24px) scale(.86);
+      animation:logoReveal .8s cubic-bezier(.2,.85,.25,1) 1.48s forwards;
+    }
+    .intro-logo {
+      display:inline-block; padding:12px 17px; border:3px solid #171717;
+      background:#f5d94e; box-shadow:6px 6px 0 #171717;
+      font:1000 clamp(23px,7vw,34px)/1 "Arial Black",system-ui,sans-serif;
+      letter-spacing:-1.8px; transform:rotate(-3deg);
+    }
+    .intro-logo span { color:#f26b4b; }
+    .intro-tagline { margin-top:15px; font-size:9px; font-weight:900; letter-spacing:3px; }
+    .chain-run {
+      position:absolute; z-index:3; display:flex; align-items:center;
+      opacity:0; transform-style:preserve-3d; pointer-events:none;
+      filter:drop-shadow(4px 8px 3px rgba(0,0,0,.28));
+      animation:chainArrive 1.15s cubic-bezier(.16,1,.3,1) 1.75s forwards;
+    }
+    .chain-run-left {
+      left:-25%; top:43%; transform:rotate(-47deg) translateX(-90px);
+    }
+    .chain-run-right {
+      right:-25%; top:39%; transform:rotate(43deg) translateX(90px);
+      animation-delay:1.9s;
+    }
+    .chain-run-bottom {
+      left:50%; bottom:5%; transform:translateX(-50%) rotate(-7deg) translateY(75px);
+      animation-delay:2.05s;
+    }
+    .chain-link {
+      position:relative; display:block; flex:0 0 42px; height:25px;
+      margin-left:-8px; border:6px solid transparent; border-radius:999px;
+      background:
+        linear-gradient(145deg,#f9fdff 0%,#b9c2c8 18%,#68737c 42%,#e9eef1 57%,#89939b 76%,#f7fbfd 100%) padding-box,
+        linear-gradient(145deg,#303941,#f5f8fa 25%,#58636c 58%,#20272d 85%,#dfe5e8) border-box;
+      box-shadow:
+        inset 2px 2px 3px rgba(255,255,255,.95),
+        inset -3px -3px 4px rgba(20,27,32,.72),
+        2px 3px 3px rgba(0,0,0,.45);
+      transform:rotate(90deg) rotateY(24deg);
+    }
+    .chain-link:first-child { margin-left:0; }
+    .chain-link.link-1 {
+      transform:rotate(90deg) rotateY(-24deg) translateZ(5px);
+      background:
+        linear-gradient(145deg,#e8edf0 0%,#7d8992 23%,#f8fbfc 43%,#67727a 70%,#dce3e7 100%) padding-box,
+        linear-gradient(145deg,#20272d,#e9eef1 24%,#59636b 62%,#151b20) border-box;
+    }
+    .chain-link::after {
+      content:""; position:absolute; inset:3px 5px; border-radius:999px;
+      border:2px solid rgba(28,36,42,.55);
+      box-shadow:inset 1px 1px 2px rgba(255,255,255,.8);
+    }
+    .intro-loading {
+      position:absolute; bottom:35px; left:50%; width:110px; height:4px;
+      transform:translateX(-50%); overflow:hidden; border-radius:10px; background:#d4cebf;
+    }
+    .intro-loading span {
+      display:block; height:100%; width:35%; background:#f26b4b; border-radius:10px;
+      animation:loadingSweep 1.2s ease-in-out infinite alternate;
+    }
+    @keyframes calcDrop {
+      0% { top:-260px; opacity:0; transform:translateY(-40px) rotateX(24deg) rotateZ(-9deg) scale(.78); }
+      65% { opacity:1; }
+      100% { top:12%; opacity:1; transform:translateY(0) rotateX(8deg) rotateZ(-5deg) scale(1); }
+    }
+    @keyframes logoReveal {
+      to { opacity:1; transform:translateY(0) scale(1); }
+    }
+    @keyframes chainArrive {
+      0% { opacity:0; filter:blur(5px) drop-shadow(0 0 0 transparent); }
+      70% { opacity:1; }
+      100% { opacity:1; filter:blur(0) drop-shadow(4px 8px 3px rgba(0,0,0,.28)); }
+    }
+    @keyframes loadingSweep {
+      from { transform:translateX(-20%); width:25%; }
+      to { transform:translateX(300%); width:55%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .intro-calculator,.intro-logo-wrap,.chain-run,.intro-loading span { animation:none; }
+      .intro-calculator { top:12%; opacity:1; transform:none; }
+      .intro-logo-wrap { opacity:1; transform:none; }
+      .chain-run { opacity:1; }
+    }
+
+    body { display:block; min-height:100vh; padding:28px 18px 120px; }
+    .app-shell { width:min(100%,460px); margin:0 auto; }
+    .page-heading { margin:12px 4px 24px; animation:pageIn .55s cubic-bezier(.2,.8,.2,1) both; }
+    .eyebrow { font-size:9px; letter-spacing:2.4px; font-weight:900; color:#716b5e; }
+    .page-heading h1 { margin:7px 0 4px; font-size:clamp(28px,8vw,39px); line-height:1; letter-spacing:-2px; }
+    .page-heading p { margin:8px 0 0; color:#625f57; font:600 12px/1.5 system-ui,sans-serif; }
+    .app-page { display:none; }
+    .app-page.active { display:block; animation:pageIn .52s cubic-bezier(.2,.8,.2,1) both; }
+    .app-page .calculator { margin:0 auto; }
+    @keyframes pageIn { from {opacity:0; transform:translateY(16px) scale(.985); filter:blur(3px)} to {opacity:1;transform:translateY(0) scale(1);filter:blur(0)} }
+    .feature-card {
+      width:100%; padding:23px; border:3px solid #171717; border-radius:9px;
+      background:linear-gradient(145deg,#f4f0e6,#dcd5c6);
+      box-shadow:9px 9px 0 #171717,13px 13px 0 rgba(23,23,23,.1),inset 2px 2px 0 #fff;
+    }
+    .feature-kicker { display:inline-block; padding:6px 9px; border:2px solid #171717; background:#a9c8ff; box-shadow:3px 3px 0 #171717; font-size:9px; letter-spacing:1.6px; font-weight:1000; }
+    .feature-card h2 { margin:18px 0 5px; font-size:clamp(25px,7vw,34px); line-height:1.05; letter-spacing:-1.5px; }
+    .accent-dot { color:#f26b4b; }
+    .feature-desc { margin:0 0 23px; color:#625f57; font:600 12px/1.5 system-ui,sans-serif; }
+    .field-label { display:block; margin:15px 0 7px; font-size:10px; letter-spacing:1px; font-weight:900; text-transform:uppercase; }
+    .field {
+      display:block; width:100%; min-height:46px; padding:11px 13px; border:2px solid #171717; border-radius:5px;
+      background:#eee9dc; color:#171717; font:650 14px system-ui,sans-serif; outline:none;
+      box-shadow:inset 3px 3px 6px rgba(80,70,55,.16),inset -2px -2px 4px rgba(255,255,255,.9);
+    }
+    .field:focus { border-color:#f26b4b; box-shadow:0 0 0 3px rgba(242,107,75,.16),inset 2px 2px 5px rgba(80,70,55,.13); }
+    .note-input { resize:vertical; min-height:120px; line-height:1.5; }
+    .day-chip { display:inline-block; margin-top:9px; padding:7px 10px; border:2px solid #171717; border-radius:4px; background:#f5d94e; font:800 11px system-ui,sans-serif; box-shadow:2px 2px 0 #171717; }
+    .action-button {
+      width:100%; margin-top:18px; min-height:49px; padding:11px 14px; border:2px solid #171717; border-radius:5px;
+      display:flex; align-items:center; justify-content:space-between; background:#f26b4b; color:#171717;
+      box-shadow:4px 4px 0 #171717; font:900 13px system-ui,sans-serif; cursor:pointer;
+      transition:transform .12s,box-shadow .12s;
+    }
+    .action-button:active { transform:translate(3px,3px); box-shadow:1px 1px 0 #171717; }
+    .action-button span { font-size:19px; }
+    .section-divider { height:2px; margin:24px 0 18px; background:#171717; opacity:.16; }
+    .list-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .list-heading h3 { margin:0; font-size:15px; }
+    .list-heading span { color:#716b5e; font-size:9px; font-weight:900; letter-spacing:1px; }
+    .notes-list { display:grid; gap:10px; margin-top:13px; }
+    .note-entry { padding:13px; border:2px solid #171717; border-radius:5px; background:#f7f3e9; box-shadow:3px 3px 0 #171717; }
+    .note-entry time { color:#6e685d; font:800 10px system-ui,sans-serif; }
+    .note-entry p { margin:7px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font:600 13px/1.5 system-ui,sans-serif; }
+    .empty-state { padding:17px; border:2px dashed #a39b8c; border-radius:5px; color:#777064; font:600 12px/1.5 system-ui,sans-serif; text-align:center; }
+    .photo-picker {
+      min-height:145px; display:grid; place-items:center; overflow:hidden; cursor:pointer;
+      border:2px dashed #171717; border-radius:6px; background:#e8e2d5;
+      box-shadow:inset 3px 3px 7px rgba(80,70,55,.12);
+    }
+    .photo-picker span { display:grid; justify-items:center; gap:5px; color:#49443b; font-family:system-ui,sans-serif; }
+    .photo-picker b { display:grid; place-items:center; width:34px; height:34px; border:2px solid #171717; border-radius:50%; background:#f5d94e; font-size:23px; }
+    .photo-picker strong { font-size:12px; }.photo-picker small { font-size:10px; color:#777064; }
+    .photo-picker img { width:100%; max-height:230px; object-fit:cover; display:block; }
+    .amount-grid { display:grid; grid-template-columns:1fr 1fr; gap:11px; }
+    .amount-grid .field { min-width:0; font-size:12px; }
+    .goal-result { margin-top:22px; padding:15px; border:2px solid #171717; border-radius:6px; background:#e8e2d5; box-shadow:inset 3px 3px 7px rgba(80,70,55,.14),inset -3px -3px 6px #fff; }
+    .goal-result-top,.money-line { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .goal-result-top { font-size:9px; font-weight:1000; letter-spacing:1.2px; }
+    .goal-result-top strong { font-size:17px; }
+    .progress-track { height:13px; margin:12px 0; border:2px solid #171717; border-radius:20px; overflow:hidden; background:#c9c1b2; }
+    .progress-fill { width:0%; height:100%; background:linear-gradient(90deg,#f26b4b,#f5d94e); transition:width .65s cubic-bezier(.2,.8,.2,1); }
+    .money-line { font:700 10px system-ui,sans-serif; color:#625f57; }.money-line strong { color:#171717; text-align:right; }
+    .days-box { display:flex; align-items:center; gap:12px; margin-top:16px; padding:12px; border:2px solid #171717; border-radius:5px; background:#a9c8ff; box-shadow:3px 3px 0 #171717; }
+    .days-icon { font-size:25px; }.days-box div { display:grid; gap:2px; }.days-box strong { font-size:17px; }.days-box small { font:600 10px system-ui,sans-serif; }
+    .bottom-nav {
+      position:fixed; z-index:20; left:50%; bottom:max(17px,env(safe-area-inset-bottom)); transform:translateX(-50%);
+      width:max-content; max-width:calc(100vw - 28px); padding:7px; display:flex; align-items:center; gap:0;
+      border:2px solid #171717; border-radius:18px; background:linear-gradient(145deg,#f4f0e6,#d8d1c3);
+      box-shadow:6px 7px 0 #171717,0 13px 30px rgba(0,0,0,.16);
+      transition:padding .35s cubic-bezier(.2,.8,.2,1),border-radius .35s;
+    }
+    .nav-toggle { display:flex; align-items:center; gap:8px; height:43px; padding:0 12px; border:0; border-radius:11px; background:#f5d94e; color:#171717; font:1000 10px system-ui,sans-serif; letter-spacing:1px; box-shadow:2px 2px 0 #171717; cursor:pointer; }
+    .toggle-glyph { font-size:19px; }.toggle-arrow { font-size:13px; transition:transform .3s; }
+    .nav-items { display:flex; align-items:center; gap:5px; max-width:0; opacity:0; overflow:hidden; transform:translateX(-8px); transition:max-width .48s cubic-bezier(.16,1,.3,1),opacity .3s,transform .4s,gap .3s; }
+    .bottom-nav.expanded .nav-items { max-width:330px; opacity:1; transform:translateX(0); margin-left:9px; }
+    .bottom-nav.expanded .toggle-arrow { transform:rotate(180deg); }
+    .nav-item { display:flex; align-items:center; gap:7px; white-space:nowrap; height:43px; padding:0 12px; border:2px solid transparent; border-radius:10px; background:transparent; color:#514c43; font:850 11px system-ui,sans-serif; cursor:pointer; transition:background .25s,transform .25s,border .25s; }
+    .nav-item:active { transform:scale(.94); }.nav-item.selected { background:#f26b4b; border-color:#171717; color:#171717; box-shadow:2px 2px 0 #171717; }
+    .nav-icon { font-size:18px; line-height:1; }
+    @media(max-width:390px) { .feature-card{padding:18px}.bottom-nav{padding:6px}.nav-item{padding:0 8px;gap:5px;font-size:10px}.nav-toggle{padding:0 9px}.bottom-nav.expanded .nav-items{margin-left:6px} }
+    @media(prefers-reduced-motion:reduce) { .app-page.active,.page-heading{animation:none}.bottom-nav,.nav-items,.nav-item,.toggle-arrow,.progress-fill{transition:none} }
+
+    /* Lightweight, viewport-fitted home layout */
+    body { padding:14px 12px 92px; }
+    .app-shell { width:min(100%,430px); }
+    .page-heading { margin:5px 3px 15px; }
+    .page-heading h1 { font-size:clamp(25px,7vw,33px); }
+    .page-heading p { margin-top:5px; }
+    #page-home .calculator { padding:17px; }
+    #page-home .topline { margin-bottom:13px; }
+    #page-home .screen { min-height:94px; margin-bottom:16px; padding:12px 14px; }
+    #page-home .keys { gap:10px; }
+    #page-home .keys button { height:clamp(45px,7.2vh,57px); border-radius:6px; }
+    #page-home .footer { margin-top:15px; }
+    /* Avoid costly large layered shadows and blur while keeping the tactile look. */
+    .calculator { box-shadow:8px 8px 0 #171717, inset 1px 1px 0 #fff; }
+    .feature-card { box-shadow:7px 7px 0 #171717; }
+    .bottom-nav { box-shadow:4px 5px 0 #171717; }
+    .intro { will-change:opacity; }
+    .intro-calculator,.intro-logo-wrap,.chain-run { will-change:transform,opacity; }
+    @media (max-height:760px) and (max-width:600px) {
+      body { padding-top:8px; padding-bottom:78px; }
+      .page-heading { margin:2px 3px 9px; }
+      .page-heading h1 { font-size:25px; }
+      .page-heading p { font-size:10px; margin-top:3px; }
+      #page-home .calculator { padding:13px; }
+      #page-home .topline { margin-bottom:9px; }
+      #page-home .screen { min-height:78px; margin-bottom:12px; }
+      #page-home .keys { gap:8px; }
+      #page-home .keys button { height:clamp(40px,6.8vh,51px); }
+      #page-home .footer { margin-top:11px; font-size:8px; }
+    }
+    @media (max-width:380px) {
+      #page-home .calculator { padding:12px; }
+      #page-home .keys { gap:7px; }
+    }
+    body.home-active { overflow:hidden; }
+    body.home-active .app-shell { min-height:0; }
+  </style>
+</head>
+<body>
+
+  <div class="intro" id="intro" aria-label="Opening animation">
+    <div class="intro-grid"></div>
+    <div class="intro-stage">
+      <div class="chain-run chain-run-left"><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span></div>
+      <div class="chain-run chain-run-right"><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span></div>
+      <div class="chain-run chain-run-bottom"><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span><span class="chain-link link-1"></span><span class="chain-link link-0"></span></div>
+      <div class="intro-calculator">
+        <div class="intro-calc-top">
+          <span class="intro-mini-brand">SKEUOCALC</span>
+          <span class="intro-mini-dot"></span>
+        </div>
+        <div class="intro-calc-screen"><span>123</span></div>
+        <div class="intro-calc-buttons">
+          <i></i><i></i><i></i><i class="hot"></i>
+          <i></i><i></i><i></i><i class="hot"></i>
+          <i></i><i></i><i></i><i class="hot"></i>
+        </div>
+      </div>
+      <div class="intro-logo-wrap">
+        <div class="intro-logo">SKEUO<span>CALC</span></div>
+        <div class="intro-tagline">DESIGNED TO FEEL REAL</div>
+      </div>
+    </div>
+    <div class="intro-loading"><span></span></div>
+  </div>
+
+  <div class="app-shell">
+    <div class="page-heading">
+      <span class="eyebrow">YOUR LITTLE DAILY SPACE</span>
+      <h1 id="pageTitle">Kalkulator</h1>
+      <p id="pageSubtitle">Hitung apa saja dengan gaya.</p>
+    </div>
+    <section class="app-page active" id="page-home" aria-label="Home">
+  <main class="calculator" aria-label="Kalkulator">
+    <div class="topline">
+      <div class="brand">SKEUOCALC</div>
+      <div class="status"><span class="led"></span> READY</div>
+    </div>
+    <section class="screen" aria-live="polite" aria-atomic="true">
+      <div class="expression" id="expression">&nbsp;</div>
+      <div class="display" id="display">0</div>
+    </section>
+    <section class="keys" aria-label="Tombol kalkulator">
+      <button class="utility" data-action="clear" aria-label="Hapus semua">AC</button>
+      <button class="utility" data-action="sign" aria-label="Ubah tanda">+/−</button>
+      <button class="utility" data-action="percent" aria-label="Persen">%</button>
+      <button class="operator" data-value="÷" aria-label="Bagi">÷</button>
+
+      <button data-value="7">7</button><button data-value="8">8</button><button data-value="9">9</button>
+      <button class="operator" data-value="×" aria-label="Kali">×</button>
+
+      <button data-value="4">4</button><button data-value="5">5</button><button data-value="6">6</button>
+      <button class="operator" data-value="−" aria-label="Kurang">−</button>
+
+      <button data-value="1">1</button><button data-value="2">2</button><button data-value="3">3</button>
+      <button class="operator" data-value="+" aria-label="Tambah">+</button>
+
+      <button class="zero" data-value="0">0</button><button data-action="decimal">.</button>
+      <button class="equals" data-action="equals" aria-label="Hasil">=</button>
+    </section>
+    <div class="footer">PRECISION • SIMPLICITY • STYLE</div>
+  </main>
+    </section>
+
+    <section class="app-page" id="page-catatan" aria-label="Catatan">
+      <div class="feature-card notes-card">
+        <div class="feature-kicker">PERSONAL JOURNAL</div>
+        <h2>Catatan harian<span class="accent-dot">.</span></h2>
+        <p class="feature-desc">Simpan pesan, ide, dan hal pentingmu.</p>
+        <label class="field-label" for="noteDate">Tanggal catatan</label>
+        <input class="field" type="date" id="noteDate">
+        <div class="day-chip" id="noteDay">Pilih tanggal untuk melihat harinya</div>
+        <label class="field-label" for="noteMessage">Pesan catatan</label>
+        <textarea class="field note-input" id="noteMessage" rows="4" placeholder="Tulis sesuatu yang ingin kamu ingat..."></textarea>
+        <button class="action-button" id="saveNote" type="button">Simpan catatan <span>↗</span></button>
+        <div class="section-divider"></div>
+        <div class="list-heading"><h3>Catatan tersimpan</h3><span id="noteCount">0 CATATAN</span></div>
+        <div id="notesList" class="notes-list"><div class="empty-state">Belum ada catatan. Mulai tulis sesuatu di atas.</div></div>
+      </div>
+    </section>
+
+    <section class="app-page" id="page-tabungan" aria-label="Tabungan">
+      <div class="feature-card savings-card">
+        <div class="feature-kicker">DREAMS IN PROGRESS</div>
+        <h2>Target tabungan<span class="accent-dot">.</span></h2>
+        <p class="feature-desc">Sedikit demi sedikit, makin dekat ke tujuan.</p>
+        <label class="field-label" for="goalName">Nama target</label>
+        <input class="field" id="goalName" type="text" placeholder="Contoh: Laptop impian">
+        <label class="field-label" for="goalPhoto">Foto target</label>
+        <label class="photo-picker" for="goalPhoto">
+          <img id="goalPreview" alt="Pratinjau foto target" hidden>
+          <span id="photoPlaceholder"><b>＋</b><strong>Tambahkan foto target</strong><small>Pilih gambar dari perangkatmu</small></span>
+        </label>
+        <input id="goalPhoto" type="file" accept="image/*" hidden>
+        <div class="amount-grid">
+          <div><label class="field-label" for="goalAmount">Target uang (Rp)</label><input class="field" id="goalAmount" type="number" min="1" inputmode="numeric" placeholder="5000000"></div>
+          <div><label class="field-label" for="savedAmount">Sudah terkumpul (Rp)</label><input class="field" id="savedAmount" type="number" min="0" inputmode="numeric" placeholder="500000"></div>
+        </div>
+        <label class="field-label" for="dailySaving">Rencana nabung per hari (Rp)</label>
+        <input class="field" id="dailySaving" type="number" min="1" inputmode="numeric" placeholder="Contoh: 25000">
+        <button class="action-button" id="updateGoal" type="button">Hitung progres <span>↗</span></button>
+        <div class="goal-result" id="goalResult" aria-live="polite">
+          <div class="goal-result-top"><span>PROGRES TABUNGAN</span><strong id="goalPercent">0%</strong></div>
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="money-line"><span id="savedLabel">Rp0 terkumpul</span><strong id="remainingLabel">Target belum diisi</strong></div>
+          <div class="days-box"><span class="days-icon">◷</span><div><strong id="daysValue">— hari</strong><small id="daysCaption">Isi target dan rencana nabung harian.</small></div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="bottom-nav" id="bottomNav" aria-label="Navigasi utama">
+    <button class="nav-toggle" id="navToggle" type="button" aria-label="Buka navigasi" aria-expanded="false"><span class="toggle-glyph">⌘</span><span class="toggle-text">MENU</span><span class="toggle-arrow">⌃</span></button>
+    <div class="nav-items" id="navItems">
+      <button class="nav-item selected" data-page="home" type="button"><span class="nav-icon">⌂</span><span>Home</span></button>
+      <button class="nav-item" data-page="catatan" type="button"><span class="nav-icon">✎</span><span>Catatan</span></button>
+      <button class="nav-item" data-page="tabungan" type="button"><span class="nav-icon">▣</span><span>Tabungan</span></button>
+    </div>
+  </nav>
+
+  <script>
+    (() => {
+      const titles = {
+        home: ['Kalkulator', 'Hitung apa saja dengan gaya.'],
+        catatan: ['Catatan', 'Tulis dan simpan hal pentingmu.'],
+        tabungan: ['Tabungan', 'Pantau progres menuju target impianmu.']
+      };
+      const nav = document.getElementById('bottomNav');
+      const toggle = document.getElementById('navToggle');
+      const title = document.getElementById('pageTitle');
+      const subtitle = document.getElementById('pageSubtitle');
+      function showPage(name) {
+        document.body.classList.toggle('home-active', name === 'home');
+        document.querySelectorAll('.app-page').forEach(page => page.classList.toggle('active', page.id === 'page-' + name));
+        document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('selected', item.dataset.page === name));
+        title.textContent = titles[name][0]; subtitle.textContent = titles[name][1];
+        nav.classList.remove('expanded'); toggle.setAttribute('aria-expanded','false');
+        toggle.setAttribute('aria-label','Buka navigasi');
+        window.scrollTo({top:0,behavior:'smooth'});
+      }
+      document.body.classList.add('home-active');
+      toggle.addEventListener('click', () => {
+        const expanded = nav.classList.toggle('expanded');
+        toggle.setAttribute('aria-expanded',String(expanded));
+        toggle.setAttribute('aria-label',expanded?'Tutup navigasi':'Buka navigasi');
+      });
+      document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => showPage(item.dataset.page)));
+
+      const dateInput = document.getElementById('noteDate');
+      const dayOutput = document.getElementById('noteDay');
+      const dayNames = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+      function updateDay() {
+        if (!dateInput.value) { dayOutput.textContent='Pilih tanggal untuk melihat harinya'; return; }
+        const parts=dateInput.value.split('-').map(Number);
+        const date=new Date(parts[0],parts[1]-1,parts[2]);
+        dayOutput.textContent=dayNames[date.getDay()] + ', ' + date.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'});
+      }
+      dateInput.value = new Date().toLocaleDateString('en-CA');
+      updateDay(); dateInput.addEventListener('change',updateDay);
+      let notes=[];
+      try { notes=JSON.parse(localStorage.getItem('skeuocalc-notes')||'[]'); if(!Array.isArray(notes))notes=[]; } catch(e) { notes=[]; }
+      const notesList=document.getElementById('notesList');
+      const noteCount=document.getElementById('noteCount');
+      function renderNotes() {
+        noteCount.textContent=notes.length+' CATATAN';
+        if(!notes.length) { notesList.innerHTML='<div class="empty-state">Belum ada catatan. Mulai tulis sesuatu di atas.</div>'; return; }
+        notesList.replaceChildren();
+        notes.slice().reverse().forEach(note=>{
+          const card=document.createElement('article'); card.className='note-entry';
+          const time=document.createElement('time'); time.textContent=note.dateLabel;
+          const message=document.createElement('p'); message.textContent=note.message;
+          card.append(time,message); notesList.append(card);
+        });
+      }
+      document.getElementById('saveNote').addEventListener('click',()=>{
+        const message=document.getElementById('noteMessage').value.trim();
+        if(!dateInput.value || !message) { alert('Pilih tanggal dan isi pesan catatan terlebih dahulu.'); return; }
+        const parts=dateInput.value.split('-').map(Number);
+        const date=new Date(parts[0],parts[1]-1,parts[2]);
+        notes.push({dateLabel:dayNames[date.getDay()]+', '+date.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'}),message});
+        try { localStorage.setItem('skeuocalc-notes',JSON.stringify(notes)); } catch(e) {}
+        document.getElementById('noteMessage').value=''; renderNotes();
+      });
+      renderNotes();
+
+      const money = value => 'Rp'+Math.max(0,Math.round(value||0)).toLocaleString('id-ID');
+      const photoInput=document.getElementById('goalPhoto');
+      const preview=document.getElementById('goalPreview');
+      const placeholder=document.getElementById('photoPlaceholder');
+      let photoUrl=null;
+      photoInput.addEventListener('change',()=>{
+        const file=photoInput.files && photoInput.files[0]; if(!file)return;
+        if(photoUrl)URL.revokeObjectURL(photoUrl);
+        photoUrl=URL.createObjectURL(file); preview.src=photoUrl; preview.hidden=false; placeholder.hidden=true;
+      });
+      function updateGoal() {
+        const target=Number(document.getElementById('goalAmount').value);
+        const saved=Number(document.getElementById('savedAmount').value)||0;
+        const daily=Number(document.getElementById('dailySaving').value);
+        const name=document.getElementById('goalName').value.trim();
+        if(!target || target<=0 || saved<0 || !daily || daily<=0) { alert('Isi target uang dan rencana nabung per hari dengan angka yang valid.'); return; }
+        const remaining=Math.max(0,target-saved);
+        const percent=Math.min(100,Math.round(saved/target*100));
+        document.getElementById('goalPercent').textContent=percent+'%';
+        document.getElementById('progressFill').style.width=percent+'%';
+        document.getElementById('savedLabel').textContent=money(saved)+' terkumpul';
+        document.getElementById('remainingLabel').textContent=remaining===0?'Target tercapai!':money(remaining)+' lagi';
+        document.getElementById('daysValue').textContent=remaining===0?'Target tercapai':Math.ceil(remaining/daily)+' hari lagi';
+        document.getElementById('daysCaption').textContent=remaining===0?'Selamat, target tabunganmu sudah tercapai.':`Jika konsisten nabung ${money(daily)} setiap hari${name?' untuk '+name:''}.`;
+      }
+      document.getElementById('updateGoal').addEventListener('click',updateGoal);
+    })();
+  </script>
+  <script>
+    document.body.classList.add('intro-active');
+    window.addEventListener('load', () => {
+      window.setTimeout(() => {
+        const intro = document.getElementById('intro');
+        if (!intro) return;
+        intro.classList.add('done');
+        document.body.classList.remove('intro-active');
+        window.setTimeout(() => intro.remove(), 850);
+      }, 3250);
+    });
+  </script>
+  <script>
+    const display = document.getElementById('display');
+    const expression = document.getElementById('expression');
+    let current = '0', stored = null, operator = null, waiting = false, justCalculated = false;
+
+    function render() {
+      display.textContent = current;
+      expression.textContent = stored !== null && operator ? `${format(stored)} ${operator}` : (justCalculated ? expression.textContent : '\u00a0');
+    }
+    function format(n) {
+      if (!Number.isFinite(n)) return 'Error';
+      return Number(n.toPrecision(11)).toString();
+    }
+    function inputDigit(d) {
+      if (current === 'Error' || waiting || justCalculated) { current = d; waiting = false; justCalculated = false; }
+      else if (current.replace('-', '').replace('.', '').length < 12) current = current === '0' ? d : current + d;
+      render();
+    }
+    function chooseOperator(op) {
+      const value = Number(current);
+      if (!Number.isFinite(value)) return;
+      if (operator && !waiting) calculate();
+      stored = Number(current); operator = op; waiting = true; justCalculated = false; render();
+    }
+    function calculate() {
+      if (stored === null || !operator) return;
+      const a = stored, b = Number(current);
+      let result;
+      if (operator === '+') result = a + b;
+      if (operator === '−') result = a - b;
+      if (operator === '×') result = a * b;
+      if (operator === '÷') result = b === 0 ? NaN : a / b;
+      expression.textContent = `${format(a)} ${operator} ${format(b)} =`;
+      current = Number.isFinite(result) ? format(result) : 'Error';
+      stored = null; operator = null; waiting = false; justCalculated = true; display.textContent = current;
+    }
+    function act(action) {
+      if (action === 'clear') { current='0'; stored=null; operator=null; waiting=false; justCalculated=false; expression.textContent='\u00a0'; }
+      if (action === 'decimal') { if (waiting || justCalculated || current==='Error') { current='0.'; waiting=false; justCalculated=false; } else if (!current.includes('.')) current += '.'; }
+      if (action === 'sign' && current !== '0' && current !== 'Error') current = current.startsWith('-') ? current.slice(1) : '-' + current;
+      if (action === 'percent' && current !== 'Error') current = format(Number(current) / 100);
+      if (action === 'equals') { calculate(); return; }
+      render();
+    }
+    document.querySelector('.keys').addEventListener('click', e => {
+      const button = e.target.closest('button'); if (!button) return;
+      if (button.dataset.value) {
+        if ('0123456789'.includes(button.dataset.value)) inputDigit(button.dataset.value);
+        else chooseOperator(button.dataset.value);
+      } else act(button.dataset.action);
+      button.classList.add('pressed'); setTimeout(() => button.classList.remove('pressed'), 110);
+    });
+    document.addEventListener('keydown', e => {
+      if (/^[0-9]$/.test(e.key)) inputDigit(e.key);
+      else if (e.key === '.') act('decimal');
+      else if (e.key === '+') chooseOperator('+');
+      else if (e.key === '-') chooseOperator('−');
+      else if (e.key === '*') chooseOperator('×');
+      else if (e.key === '/') { e.preventDefault(); chooseOperator('÷'); }
+      else if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); calculate(); }
+      else if (e.key === 'Escape' || e.key === 'Delete') act('clear');
+      else if (e.key === '%') act('percent');
+      else if (e.key === 'Backspace') { current = current.length > 1 ? current.slice(0,-1) : '0'; render(); }
+    });
+    render();
+  </script>
+</body>
+</html>
